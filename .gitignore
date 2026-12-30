@@ -1,0 +1,5 @@
+data/
+*.exe
+!app/DayScore.exe
+*.zip
+preview.png
