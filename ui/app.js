@@ -19,9 +19,14 @@ function heat(p) {
   return `rgb(${[1, 2, 3].map(n => Math.round(a[n] + (b[n] - a[n]) * f))})`;
 }
 
-const api = (p, o = {}) => fetch('/api/' + p, { ...o, headers: { 'X-DayScore': '1', ...o.headers } });
 function alertBar(msg, ...btns) { $('alert').hidden = !msg; $('alert').replaceChildren(...(msg ? [msg, ...btns] : [])); }
 
+// Older versions gave this built-in habit a different id on every PC. One id keeps it single after syncing.
+function sameStretch() {
+  const h = S.habits.find(h => h.title === 'Morning stretching' && h.id !== 'stretch'); if (!h || S.habits.some(h => h.id === 'stretch')) return;
+  for (const k in S.log) { const l = S.log[k].habits; if (l && l[h.id]) { l.stretch = true; delete l[h.id]; } }
+  h.id = 'stretch';
+}
 async function load() {
   let r;
   try { r = await api('data'); } catch { return alertBar('Day Score is no longer running. Close this window and open the app again.'); }
@@ -30,7 +35,7 @@ async function load() {
   if (!r.ok) { S = null; return alertBar('Could not read the data file: ' + await r.text()); }
   S = r.status === 204 ? C.empty() : await r.json();
   S.repeats = S.repeats || []; alertBar('');
-  const before = JSON.stringify(S); S.version = 2; S.log = S.log || {}; S.plan = S.plan || []; if (!S.habits) C.addHabit(S, 'Morning stretching', today); S.since = S.since || today; S.start = S.start || (today < '2027-01-04' ? '2027-01-04' : today); C.sync(S, today); draw();
+  const before = JSON.stringify(S); S.version = 2; S.log = S.log || {}; S.plan = S.plan || []; if (!S.habits) C.addHabit(S, 'Morning stretching', today, 'stretch'); sameStretch(); S.since = S.since || today; S.start = S.start || (today < '2027-01-04' ? '2027-01-04' : today); C.sync(S, today); draw();
   if (JSON.stringify(S) !== before) save();
 }
 let saving = false, again = false;
@@ -45,6 +50,7 @@ async function save() {
       if (!r.ok) throw new Error(await r.text());
       rev = r.headers.get('X-Rev'); alertBar('');
     } while (again);
+    Sync.soon();
   } catch (e) { alertBar('Your last change is not saved yet. ' + (e.message === 'Failed to fetch' ? 'Day Score is no longer running.' : e.message) + ' ', el('button', { onclick: save }, 'Try again')); }
   saving = false;
 }
@@ -56,7 +62,7 @@ function toast(msg, back, extra) {
 }
 const items = k => [...(S.days[k] || []), ...(k > today ? C.upcoming(S, k) : [])];
 const missedCritical = k => k < today && !C.practice(S, k) && ((S.days[k] || []).some(t => t.weight === 5 && !t.done) || C.missing(S, k).length > 0);
-function go(k) { sel = k; resetTrack(); if (mode === 'stats') mode = 'score'; view = k.slice(0, 7); editing = null; draw(); }
+function go(k) { sel = k; resetTrack(); show('day'); if (mode === 'stats') mode = 'score'; view = k.slice(0, 7); editing = null; draw(); }
 
 function describe(k) {
   const s = k <= today && C.dayScore(S, k), d = C.drinkState(S, k, today), n = C.count(S, k);
@@ -194,7 +200,7 @@ function drawSlip() {
   $('slip').replaceChildren(el('h3', {}, 'Slipped most in ' + fmt(view + '-01', { month: 'long' })), el('ol', {}, ...l.map(o => el('li', {}, el('span', {}, o.title), el('small', {}, `missed ${o.times === 1 ? 'once' : o.times + ' times'}, ${o.lost} point${o.lost > 1 ? 's' : ''} lost`)))));
 }
 async function drawData() {
-  let l = []; try { l = await (await api('backups')).json(); } catch { }
+  let l = []; if (APP) try { l = await (await api('backups')).json(); } catch { }
   const pick = el('select', { 'aria-label': 'Backup' }, ...l.map(n => el('option', { value: n }, fmt(n.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' }) + (n.includes('restore') ? ' (before restore)' : n.includes('clear') ? ' (before clearing)' : ''))));
   let sure = false;
   const btn = el('button', { onclick: async () => {
@@ -205,12 +211,12 @@ async function drawData() {
   } }, 'Restore');
   let sureAll = false;
   const wipe = el('button', { className: 'del', onclick: async () => {
-    if (!sureAll) { sureAll = true; wipe.textContent = 'Clear every day, habit and plan?'; return; }
+    if (!sureAll) { sureAll = true; wipe.textContent = Sync.info() ? 'Clear on every synced device?' : 'Clear every day, habit and plan?'; return; }
     const r = await api('clear', { method: 'POST' });
     if (!r.ok) return toast(await r.text());
-    editing = null; resetTrack(); await load(); toast('Everything cleared. A backup was saved, so you can restore it here.');
+    editing = null; resetTrack(); const tag = Sync.tag(); await load(); if (tag) { S.tag = tag; await save(); } toast(!APP ? 'Everything cleared.' : 'Everything cleared. A backup was saved, so you can restore it here.');
   } }, 'Clear everything');
-  let rem = null; try { rem = await (await api('reminder')).json(); } catch { }
+  let rem = null; if (APP) try { rem = await (await api('reminder')).json(); } catch { }
   const setRem = async time => {
     const r = await api('reminder', { method: 'POST', body: JSON.stringify({ time }) });
     toast(!r.ok ? 'Windows did not accept the reminder: ' + await r.text() : time ? `Reminder set for ${time} on this PC` : 'Reminder turned off'); drawData();
@@ -219,8 +225,8 @@ async function drawData() {
   const start = !S ? null : el('div', { className: 'set' }, el('label', {}, 'Scores count from ', el('input', { type: 'date', value: S.start, onchange: e => { if (e.target.value) { const b = JSON.stringify(S), v = e.target.value; act(() => { S.start = v; }); toast('Scores now count from ' + fmt(v, { day: 'numeric', month: 'long' }), b); } } })),
     rem ? el('label', {}, el('input', { type: 'checkbox', checked: !!rem.time, onchange: e => setRem(e.target.checked ? at.value || '21:30' : '') }), 'Remind me in the evening if the day is not filled in, at ', at,
       rem.time ? el('button', { type: 'button', onclick: async () => { const r = await api('reminder/test', { method: 'POST' }); toast(r.ok ? 'A pop-up should appear in a few seconds' : 'Windows could not run it: ' + await r.text()); } }, 'Test it') : null) : null);
-  $('data').replaceChildren(...(start ? [start] : []), el('p', {}, 'Saved in ', el('code', {}, folder)), el('div', { className: 'row' }, el('button', { onclick: () => api('folder', { method: 'POST' }) }, 'Open folder'),
-    ...(l.length ? [pick, btn] : [el('span', {}, 'Backups start on your second day.')]), wipe));
+  $('data').replaceChildren(...(start ? [start] : []), syncCard(), ...(!APP ? [el('div', { className: 'row' }, el('button', { onclick: saveCopy }, 'Save a copy'), wipe)] : [el('p', {}, 'Saved in ', el('code', {}, folder)), el('div', { className: 'row' }, el('button', { onclick: () => api('folder', { method: 'POST' }) }, 'Open folder'),
+    ...(l.length ? [pick, btn] : [el('span', {}, 'Backups start on your second day.')]), wipe)]));
 }
 function drawForm() {
   seg($('w'), () => weight, n => weight = n);
@@ -243,4 +249,52 @@ document.onkeydown = e => {
 $('dow').replaceChildren(...DN.map(n => el('span', {}, n)));
 function tick() { const k = now(); if (k === today || !S) return; const f = sel === today; today = k; C.sync(S, today); if (f) go(today); else draw(); save(); }
 setInterval(tick, 30000); addEventListener('focus', tick);
-new EventSource('/api/alive'); drawForm(); load();
+
+// ---- syncing ----
+let syncing = false, newAcc = false;
+function saveCopy() {
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })), download: `day-score-${today}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function syncText() {
+  const i = Sync.info(); if (!i) return '';
+  return i.note || (i.busy ? 'Syncing...' : i.at ? 'Synced at ' + new Date(i.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'Not synced yet');
+}
+function syncCard() {
+  const i = Sync.info(), box = el('div', { className: 'set', id: 'sync' });
+  if (i && !i.expired) { box.append(el('p', {}, 'Syncing as ' + i.email + '. ', el('span', { id: 'syncat' }, syncText())), el('div', { className: 'row' }, el('button', { onclick: () => Sync.run() }, 'Sync now'), el('button', { onclick: async () => { await Sync.leave(); drawData(); toast('Signed out. Everything stays on this device.'); } }, 'Sign out'))); return box; }
+  const mail = el('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'Email', 'aria-label': 'Email', value: i ? i.email : '' }), pw = el('input', { type: 'password', autocomplete: newAcc ? 'new-password' : 'current-password', required: true, placeholder: 'Sync password', 'aria-label': 'Sync password' });
+  const pw2 = newAcc ? el('input', { type: 'password', autocomplete: 'new-password', required: true, placeholder: 'Same password again', 'aria-label': 'Same password again' }) : null, msg = el('p', { className: 'note', role: 'alert' }), go = el('button', { className: 'go' }, newAcc ? 'Create account' : 'Sign in');
+  box.append(el('strong', {}, i ? 'Please sign in again' : 'Sync your phone and PCs'), el('form', { onsubmit: async e => {
+    e.preventDefault(); if (syncing) return;
+    if (newAcc && pw.value.length < 14) return msg.textContent = 'Use at least 14 characters. Four or five random words work well.';
+    if (newAcc && pw.value !== pw2.value) return msg.textContent = 'The two passwords are not the same.';
+    syncing = true; go.disabled = true; msg.textContent = 'Working on it, this takes a few seconds.';
+    try { await Sync.connect(mail.value, pw.value, newAcc); newAcc = false; syncing = false; document.activeElement.blur(); drawData(); toast('This device is syncing'); } catch (x) { msg.textContent = x.message; }
+    syncing = false; go.disabled = false;
+  } }, el('div', { className: 'row' }, mail), el('div', { className: 'row' }, pw), pw2 ? el('div', { className: 'row' }, pw2) : null, el('div', { className: 'row' }, go, el('button', { type: 'button', onclick: () => { newAcc = !newAcc; drawData(); } }, newAcc ? 'I have an account' : 'Create an account')), msg),
+    el('p', { className: 'note' }, newAcc ? 'This password also encrypts your log. Nobody can reset it, so keep it in a password manager.' : 'Your log is encrypted on this device before it is sent.'));
+  return box;
+}
+Sync.data = () => S;
+Sync.busy = () => {
+  const f = document.activeElement; if (saving || editing || drinkForm || (undo && !$('toast').hidden)) return true;
+  return !!f && f.matches('input:not([type=checkbox]),select') && !f.closest('#sync') && (f.type !== 'text' || f.value !== '' || !!f.closest('#track'));
+};
+Sync.changed = async () => { C.sync(S, today); draw(); await save(); };
+Sync.status = () => {
+  const i = Sync.info(), t = $('syncat'); if (t) t.textContent = syncText();
+  if (i && i.expired && !$('data').hidden && !syncing && !$('sync').querySelector('form')) drawData();
+  document.body.classList.toggle('signin', !!(i && i.expired));
+};
+
+// ---- phone: one section at a time ----
+let part = 'day';
+function show(p) {
+  part = p; document.body.dataset.part = p; if (p === 'stats') mode = 'stats'; else if (p === 'cal' && mode === 'stats') mode = 'score';
+  if (matchMedia('(max-width:900px)').matches) { $('data').hidden = p !== 'set'; scrollTo(0, 0); if (p === 'set') drawData(); }
+  $('tabbar').replaceChildren(...Object.entries({ day: 'Day', cal: 'Calendar', stats: 'Stats', set: 'Settings' }).map(([k, n]) => el('button', { 'aria-current': k === p ? 'page' : 'false', onclick: () => { if (k === 'day' && part === 'day') go(today); show(k); draw(); } }, n)));
+}
+$('dprev').onclick = () => go(C.shift(sel, -1)); $('dnext').onclick = () => go(C.shift(sel, 1));
+if (APP) new EventSource('/api/alive');
+else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+show('day'); drawForm(); load().then(() => Sync.start());

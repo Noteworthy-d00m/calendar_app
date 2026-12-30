@@ -7,6 +7,8 @@ for i,x in enumerate(c):
     a=130+(i%3)*262;b=130+(i//3)*262;d.rounded_rectangle((a,b,a+238,b+238),44,fill=x)
 d.ellipse((130+59,654+59,130+179,654+179),fill="#86e5ff")
 im.resize((256,256),Image.LANCZOS).save("ui/icon.png")
+for n in (192,512): im.resize((n,n),Image.LANCZOS).save(f"ui/icon-{n}.png",optimize=True)
+mk=Image.new("RGB",(512,512),"#1e1a3b");s=im.resize((380,380),Image.LANCZOS);mk.paste(s,(66,66),s);mk.save("ui/icon-mask.png",optimize=True)
 imgs=[]
 for s in (16,24,32,48,64,256):
     b=io.BytesIO();im.resize((s,s),Image.LANCZOS).save(b,"PNG");imgs.append((s,b.getvalue()))

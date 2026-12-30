@@ -20,8 +20,9 @@ const Core = (() => {
   // Repeating tasks land on every matching day up to today, even days the app stayed closed.
   function fillRepeats(s, today) {
     for (const r of s.repeats) {
+      for (const k of r.skip || []) if (s.days[k]) s.days[k] = s.days[k].filter(t => t.rep !== r.id || t.done);
       for (let k = shift(r.made, 1); k <= today; k = shift(k, 1)) {
-        if (due(r, k)) list(s, k).push({ id: id(), rep: r.id, title: r.title, weight: r.weight, done: false });
+        if (due(r, k) && !list(s, k).some(t => t.id === r.id + '@' + k)) list(s, k).push({ id: r.id + '@' + k, rep: r.id, title: r.title, weight: r.weight, done: false });
         r.made = k;
       }
     }
@@ -30,10 +31,15 @@ const Core = (() => {
   // A one-off task whose latest copy is in the past and undone comes along to today.
   function carry(s, today) {
     const last = {};
-    for (const k of Object.keys(s.days).sort()) for (const t of s.days[k]) if (t.chain) last[t.chain] = [k, t];
+    for (const k of Object.keys(s.days).sort()) s.days[k] = s.days[k].filter(t => {
+      if (!t.chain) return true;
+      // Finished on its own day on another device: a copy this device carried on meanwhile is not needed.
+      const p = last[t.chain]; if (p && p[1].done && !p[1].dropped && !t.done && t.id.includes('@')) return false;
+      last[t.chain] = [k, t]; return true;
+    });
     for (const c in last) {
       const [k, t] = last[c];
-      if (k < today && !t.done && !t.dropped) list(s, today).push({ id: id(), chain: c, title: t.title, weight: t.weight, done: false, first: t.first || k });
+      if (k < today && !t.done && !t.dropped) list(s, today).push({ id: c + '@' + today, chain: c, title: t.title, weight: t.weight, done: false, first: t.first || k });
     }
   }
   function sync(s, today) { fillRepeats(s, today); carry(s, today); }
@@ -64,8 +70,8 @@ const Core = (() => {
     const same = x => t.rep ? x.rep === t.rep : x.chain === t.chain;
     const r = t.rep && s.repeats.find(r => r.id === t.rep);
     if (scope === 'day') {
-      if (t.soon) r.skip = [...(r.skip || []), k];
-      else s.days[k] = s.days[k].filter(x => x !== t);
+      if (r) r.skip = [...(r.skip || []), k]; // remembered in the rule, so other devices skip it too
+      if (!t.soon) s.days[k] = s.days[k].filter(x => x !== t);
       if (t.chain && k >= today) for (const d in s.days) for (const x of s.days[d]) if (same(x)) x.dropped = true;
     } else {
       for (const d in s.days) if (scope === 'all' || d >= k) s.days[d] = s.days[d].filter(x => !same(x));
@@ -143,7 +149,7 @@ const Core = (() => {
   const did = (s, k, h) => !!(peek(s, k).habits || {})[h.id];
   const undone = (s, k) => habits(s, k).filter(h => !did(s, k, h));
   function tickHabit(s, k, h) { const l = log(s, k); l.habits = l.habits || {}; if (l.habits[h.id]) delete l.habits[h.id]; else l.habits[h.id] = true; }
-  function addHabit(s, title, today) { (s.habits = s.habits || []).push({ id: id(), title, from: today }); }
+  function addHabit(s, title, today, hid = id()) { (s.habits = s.habits || []).push({ id: hid, title, from: today }); }
   // Stopping a habit keeps the days already behind you.
   function stopHabit(s, h, today) { if (h.from >= today) s.habits = s.habits.filter(x => x !== h); else h.until = today; }
   // Practice days, before the official start, can be filled in but never count.

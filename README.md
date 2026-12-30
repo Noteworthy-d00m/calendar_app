@@ -10,6 +10,8 @@ A local calendar for training and not drinking, with a food log and tasks. It sc
 - **Sleep:** fell asleep, woke up and a 1 to 5 rating, saved on the day you woke up. Not scored.
 - **Start date:** days before it are practice and are not scored. Logged drinks always stay in the drink history. Change it in Settings.
 - **Evening reminder:** off until you turn it on in Settings. It adds a daily task to Windows Task Scheduler that only pops up if the day is not filled in.
+- **Phone:** the same app runs from GitHub Pages (`ui/`) and can be installed from the browser. It works offline.
+- **Sync:** optional, in Settings. Every entry is encrypted on the device (AES-256-GCM, key from your sync password with PBKDF2) before it goes to Supabase. A lost password can't be reset. Database script: `sync/supabase.sql`.
 - **Every day stands alone:** ticking or adding something on a past day never changes another day.
 - **Dry streak:** counts logged dry days since the last drink. Days you did not log are not counted as dry.
 - **Keys:** arrows change day, `n` adds a task, `t` jumps to today.
@@ -18,6 +20,6 @@ A local calendar for training and not drinking, with a food log and tasks. It sc
 
     go build -trimpath -ldflags "-H windowsgui -s -w" -o app/DayScore.exe .
 
-Run the tests with `node core.test.js` and `go test .` `icon.py` regenerates the icon.
+Run the tests with `node core.test.js`, `node merge.test.js` and `go test .` `icon.py` regenerates the icon.
 
-`data/` is in `.gitignore`, so what you log is not uploaded with the code. Each PC keeps its own data. The font is Instrument Sans (SIL Open Font License, see `FONT-LICENSE.txt`).
+`data/` is in `.gitignore`, so what you log is not uploaded with the code. Each device keeps its own full copy. The font is Instrument Sans (SIL Open Font License, see `FONT-LICENSE.txt`).

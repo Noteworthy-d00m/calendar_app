@@ -287,7 +287,7 @@ func handler(host string) http.Handler {
 			fail(w, 403, "no")
 			return
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ugclyqnvrzkzfaywnieh.supabase.co; frame-ancestors 'none'")
 		w.Header().Set("Cache-Control", "no-store")
 		m.ServeHTTP(w, r)
 	})

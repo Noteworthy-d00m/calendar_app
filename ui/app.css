@@ -81,3 +81,15 @@ dl{margin:22px 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}dt{
 .health label{font-size:13px;color:var(--soft)}.health input[type=time]{margin-top:4px;color:var(--ink);background:var(--panel)}.sq{display:block;margin-top:12px}#tabs button{padding:6px 16px}
 .booze.dry .top{width:100%;border:0;padding:0;background:none;color:inherit}.booze.dry .top>div{flex:1}.hd strong{margin-left:auto}#data .del{margin-left:auto}
 .set{display:grid;gap:10px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}.set label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.set input:not([type=checkbox]){width:auto!important;padding:5px 8px}
+
+#sync form{max-width:420px}#sync .row{margin-top:8px}#sync input{width:100%!important;padding:9px 12px}.signin #menu::after{content:" !";color:var(--cold)}
+#dayhead{display:flex;align-items:center;gap:8px}#dprev,#dnext,#tabbar{display:none}
+@media(max-width:900px){
+ main{display:block;padding-bottom:calc(64px + env(safe-area-inset-bottom))}aside{min-height:100vh;padding:18px 16px 24px}#cal{padding:18px 12px 24px}
+ body[data-part=day] #cal,body:not([data-part=day]) aside{display:none}#menu,body[data-part=stats] #tabs,body[data-part=set] #cal header,body[data-part=set] #tabs,body[data-part=set] #calview,body[data-part=set] #stats{display:none}
+ #dprev,#dnext{display:block;font-size:20px;line-height:1;padding:8px 14px}#dayhead h2{flex:1;text-align:center;font-size:18px}
+ #tabbar{display:flex;position:fixed;inset:auto 0 0;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}#tabbar button{flex:1;border:0;border-radius:0;padding:14px 4px;color:var(--soft)}#tabbar [aria-current=page]{color:var(--ink);font-weight:600;box-shadow:inset 0 3px 0 var(--hot)}
+ #toast{left:12px;right:12px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:6}#tabs{align-self:stretch;overflow-x:auto}#tabs button{padding:8px 6px;font-size:14px}#tabs button:last-child{display:none}
+ #grid{gap:3px;grid-auto-rows:64px}#dow{gap:3px}#dow span{padding-left:4px}#grid .c{padding:4px 5px}#grid .ft{display:block}#grid .ic{display:flex;gap:1px;flex-wrap:nowrap}#grid .ic .icon,#grid .ask{width:11px;height:11px}.p{font-size:15px}#grid .w,#grid .pl{font-size:11px}#grid .cold{top:5px;right:5px;width:8px;height:8px}
+ #year{grid-auto-columns:minmax(10px,1fr);overflow-x:auto}#yearhead{flex-wrap:wrap;gap:6px}input:not([type=checkbox]),select{font-size:16px!important}.q,.mk{padding:7px 10px}.days button{padding:8px 6px}.rep{display:block}.rep .days{margin-top:6px}.rep .days button{flex:1}h1{font-size:26px}#data{margin:0}
+}
