@@ -106,7 +106,7 @@ const Core = (() => {
     const l = p.days[dow] || []; p.days[dow] = l.includes(type) ? l.filter(x => x !== type) : [...l, type];
   }
   const missing = (s, k) => planned(s, k).filter(t => !sessions(s, k).some(x => x.type === t));
-  const drinkState = (s, k, today) => drinks(s, k).length ? 'drank' : peek(s, k).dry ? 'dry' : s.since && k >= s.since && k < today ? 'open' : null;
+  const drinkState = (s, k, today) => drinks(s, k).length ? 'drank' : peek(s, k).dry ? 'dry' : s.since && k >= s.since && !practice(s, k) && k < today ? 'open' : null;
   // Healthy eating, 1 to 5. His own rating wins, otherwise it follows the good / not good marks.
   function autoHealth(s, k) {
     const f = (peek(s, k).food || []).filter(x => typeof x.good === 'boolean');
@@ -117,7 +117,7 @@ const Core = (() => {
   const openPoints = (s, k) => (s.days[k] || []).reduce((a, t) => a + (t.done ? 0 : t.weight), 0) + missing(s, k).length * PTS + undone(s, k).length * HABIT;
   function foodStats(s, today) {
     const bad = {};
-    for (const k in s.log) if (k <= today) for (const f of s.log[k].food || []) if (f.good === false) {
+    for (const k in s.log) if (k <= today && !practice(s, k)) for (const f of s.log[k].food || []) if (f.good === false) {
       const w = f.text.toLowerCase(), o = bad[w] || (bad[w] = { name: f.text, n: 0 }); o.n++;
     }
     return Object.values(bad).sort((a, b) => b.n - a.n);
@@ -130,7 +130,7 @@ const Core = (() => {
   }
   function sleepStats(s, from, to) {
     const o = { n: 0, min: 0, q: 0, rated: 0, dry: { n: 0, q: 0 }, drank: { n: 0, q: 0 } };
-    for (const k in s.log) if (k >= from && k <= to) {
+    for (const k in s.log) if (k >= from && k <= to && !practice(s, k)) {
       const m = slept(s, k), q = (peek(s, k).sleep || {}).q; if (m) { o.n++; o.min += m; }
       if (!q) continue; o.rated++; o.q += q;
       const y = shift(k, -1), g = drinks(s, y).length ? o.drank : peek(s, y).dry ? o.dry : null; if (g) { g.n++; g.q += q; }
@@ -146,7 +146,10 @@ const Core = (() => {
   function addHabit(s, title, today) { (s.habits = s.habits || []).push({ id: id(), title, from: today }); }
   // Stopping a habit keeps the days already behind you.
   function stopHabit(s, h, today) { if (h.from >= today) s.habits = s.habits.filter(x => x !== h); else h.until = today; }
+  // Practice days, before the official start, can be filled in but never count.
+  const practice = (s, k) => !!s.start && k < s.start;
   function dayScore(s, k) {
+    if (practice(s, k)) return null;
     const l = [...(s.days[k] || []), ...sessions(s, k).map(() => ({ weight: PTS, done: true })), ...missing(s, k).map(() => ({ weight: PTS, done: false }))];
     if (drinks(s, k).length) l.push({ weight: PTS, done: false }); else if (peek(s, k).dry) l.push({ weight: PTS, done: true });
     for (const x of habits(s, k)) l.push({ weight: HABIT, done: did(s, k, x) });
@@ -159,9 +162,9 @@ const Core = (() => {
     for (const k of Object.keys(s.log).sort()) {
       if (k > today) continue;
       if (drinks(s, k).length) {
-        o.drank++; o.streak = 0; o.last = k; o.total += count(s, k); o.dow[(date(k).getDay() + 6) % 7]++;
+        if (!practice(s, k)) o.drank++; o.streak = 0; o.last = k; o.total += count(s, k); o.dow[(date(k).getDay() + 6) % 7]++;
         for (const d of drinks(s, k)) { o.all.unshift({ k, ...d }); const w = (d.why || '').trim(); if (w) { const x = why[w.toLowerCase()] || (why[w.toLowerCase()] = { name: w, days: new Set() }); x.days.add(k); } }
-      } else if (peek(s, k).dry) { o.dry++; o.streak++; o.longest = Math.max(o.longest, o.streak); }
+      } else if (peek(s, k).dry && !practice(s, k)) { o.dry++; o.streak++; o.longest = Math.max(o.longest, o.streak); }
     }
     o.why = Object.values(why).map(w => ({ name: w.name, n: w.days.size })).sort((a, b) => b.n - a.n);
     if (s.since) for (let k = s.since; k < today; k = shift(k, 1)) if (drinkState(s, k, today) === 'open') o.open++;
@@ -170,7 +173,9 @@ const Core = (() => {
   function month(s, m, today) {
     const o = { dry: 0, drank: 0, drinks: 0, gym: 0, bjj: 0, min: 0, missed: 0, rated: 0, health: 0 };
     for (let k = m + '-01'; k.startsWith(m) && k <= today; k = shift(k, 1)) {
-      if (drinks(s, k).length) { o.drank++; o.drinks += count(s, k); } else if (peek(s, k).dry) o.dry++;
+      if (drinks(s, k).length) { o.drank++; o.drinks += count(s, k); }
+      if (practice(s, k)) continue; // drinks are a record and always count, the rest starts on the start date
+      if (!drinks(s, k).length && peek(s, k).dry) o.dry++;
       for (const t of sessions(s, k)) { o[t.type]++; o.min += t.min || 0; }
       const h = health(s, k); if (h) { o.rated++; o.health += h; }
       if (k < today) o.missed += missing(s, k).length;
@@ -179,23 +184,23 @@ const Core = (() => {
   }
   function week(s, today) {
     const a = shift(today, -((date(today).getDay() + 6) % 7)), o = { done: 0, planned: 0 };
-    for (let i = 0; i < 7; i++) { const k = shift(a, i); if (k <= today) o.done += sessions(s, k).length; o.planned += k <= today ? sessions(s, k).length + missing(s, k).length : planned(s, k).length; }
+    for (let i = 0; i < 7; i++) { const k = shift(a, i); if (practice(s, k)) continue; if (k <= today) o.done += sessions(s, k).length; o.planned += k <= today ? sessions(s, k).length + missing(s, k).length : planned(s, k).length; }
     return o;
   }
   function slipping(s, month, today) {
     const m = {};
-    for (const k in s.days) if (k.startsWith(month) && k < today) for (const t of s.days[k]) if (!t.done) {
+    for (const k in s.days) if (k.startsWith(month) && k < today && !practice(s, k)) for (const t of s.days[k]) if (!t.done) {
       const o = m[t.rep || t.chain] || (m[t.rep || t.chain] = { title: t.title, times: 0, lost: 0 });
       o.title = t.title; o.times++; o.lost += t.weight;
     }
-    for (const k of activeDays(s).concat(s.plan.length ? range(s.plan[0].from, today) : []).filter((k, i, a) => a.indexOf(k) === i)) if (k.startsWith(month) && k < today) for (const t of missing(s, k)) {
+    for (const k of activeDays(s).concat(s.plan.length ? range(s.plan[0].from, today) : []).filter((k, i, a) => a.indexOf(k) === i)) if (k.startsWith(month) && k < today && !practice(s, k)) for (const t of missing(s, k)) {
       const o = m['plan-' + t] || (m['plan-' + t] = { title: { gym: 'Gym', bjj: 'BJJ' }[t] + ' session', times: 0, lost: 0 }); o.times++; o.lost += PTS;
     }
-    if ((s.habits || []).length) for (const k of range(month + '-01', month + '-31')) if (k < today && k.startsWith(month)) for (const h of undone(s, k)) {
+    if ((s.habits || []).length) for (const k of range(month + '-01', month + '-31')) if (k < today && k.startsWith(month) && !practice(s, k)) for (const h of undone(s, k)) {
       const o = m['habit-' + h.id] || (m['habit-' + h.id] = { title: h.title, times: 0, lost: 0 }); o.times++; o.lost += HABIT;
     }
     return Object.values(m).sort((a, b) => b.lost - a.lost || b.times - a.times);
   }
-  return { key, date, shift, gap, empty, score, sync, add, toggle, remove, edit, upcoming, slipping, openCopies, clearCopies, TYPES, log, peek, sessions, drinks, count, planned, setPlan, missing, drinkState, dayScore, autoHealth, health, openPoints, slept, sleepStats, habits, did, undone, tickHabit, addHabit, stopHabit, foodStats, activeDays, drinkStats, month, week };
+  return { key, date, shift, gap, empty, score, sync, add, toggle, remove, edit, upcoming, slipping, openCopies, clearCopies, TYPES, log, peek, sessions, drinks, count, planned, setPlan, missing, drinkState, dayScore, autoHealth, health, openPoints, practice, slept, sleepStats, habits, did, undone, tickHabit, addHabit, stopHabit, foodStats, activeDays, drinkStats, month, week };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

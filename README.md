@@ -8,6 +8,8 @@ A local calendar for training and not drinking, with a food log and tasks. It sc
 - **Carry over:** one-off tasks you miss move to today with a late label. Repeating tasks just count as missed.
 - **Every day list:** did it or didn't, 3 points each. Counts from the day a habit is added.
 - **Sleep:** fell asleep, woke up and a 1 to 5 rating, saved on the day you woke up. Not scored.
+- **Start date:** days before it are practice and are not scored. Logged drinks always stay in the drink history. Change it in Settings.
+- **Evening reminder:** off until you turn it on in Settings. It adds a daily task to Windows Task Scheduler that only pops up if the day is not filled in.
 - **Every day stands alone:** ticking or adding something on a past day never changes another day.
 - **Dry streak:** counts logged dry days since the last drink. Days you did not log are not counted as dry.
 - **Keys:** arrows change day, `n` adds a task, `t` jumps to today.
@@ -16,6 +18,6 @@ A local calendar for training and not drinking, with a food log and tasks. It sc
 
     go build -trimpath -ldflags "-H windowsgui -s -w" -o app/DayScore.exe .
 
-Test the scoring rules with `node core.test.js`. `icon.py` regenerates the icon.
+Run the tests with `node core.test.js` and `go test .` `icon.py` regenerates the icon.
 
 `data/` is in `.gitignore`, so what you log is not uploaded with the code. Each PC keeps its own data. The font is Instrument Sans (SIL Open Font License, see `FONT-LICENSE.txt`).

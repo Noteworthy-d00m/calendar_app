@@ -80,3 +80,4 @@ dl{margin:22px 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}dt{
 #grid .ic{flex:0 0 37px;gap:3px}#grid .ic .icon,#grid .ask{width:17px;height:17px}#track .hb.on{background:none}.booze .top{gap:10px}
 .health label{font-size:13px;color:var(--soft)}.health input[type=time]{margin-top:4px;color:var(--ink);background:var(--panel)}.sq{display:block;margin-top:12px}#tabs button{padding:6px 16px}
 .booze.dry .top{width:100%;border:0;padding:0;background:none;color:inherit}.booze.dry .top>div{flex:1}.hd strong{margin-left:auto}#data .del{margin-left:auto}
+.set{display:grid;gap:10px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}.set label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.set input:not([type=checkbox]){width:auto!important;padding:5px 8px}

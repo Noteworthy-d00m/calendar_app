@@ -258,6 +258,24 @@ func handler(host string) http.Handler {
 			exec.Command("explorer.exe", dataDir).Start()
 		}
 	})
+	m.HandleFunc("GET /api/reminder", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(loadReminder())
+	})
+	m.HandleFunc("POST /api/reminder", func(w http.ResponseWriter, r *http.Request) {
+		var c reminder
+		if json.NewDecoder(io.LimitReader(r.Body, 1000)).Decode(&c) != nil || (c.Time != "" && !timeRe.MatchString(c.Time)) {
+			fail(w, 400, "not a valid time")
+			return
+		}
+		if err := setReminder(c.Time); err != nil {
+			fail(w, 500, err.Error())
+		}
+	})
+	m.HandleFunc("POST /api/reminder/test", func(w http.ResponseWriter, r *http.Request) {
+		if err := testReminder(); err != nil {
+			fail(w, 500, err.Error())
+		}
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only this app's own page may talk to it, never another website.
 		if r.Host != host {
@@ -317,6 +335,9 @@ func running(addr string) bool {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--remind" && !remind() {
+		return
+	}
 	addr := "127.0.0.1:" + port
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -334,6 +355,7 @@ func main() {
 		alert(err.Error())
 		return
 	}
+	go refreshReminder()
 	go http.Serve(l, handler(addr))
 	lastUse.Store(time.Now().Unix() + 60)
 	if os.Getenv("DAYSCORE_TEST") != "" {

@@ -53,4 +53,8 @@ s=C.empty();const sl=(d,bed,wake,q)=>C.log(s,'2027-01-'+d).sleep={bed,wake,q};
 sl('02','23:30','07:15',4);sl('03','01:00','08:00',2);sl('04','22:00',undefined,5);C.log(s,'2027-01-01').dry=true;C.log(s,'2027-01-02').drinks=[{n:2}];
 A.deepEqual(['02','03','04','05'].map(d=>C.slept(s,'2027-01-'+d)),[465,420,null,null]);
 const z=C.sleepStats(s,'2027-01-01','2027-01-31');A.deepEqual([z.n,z.min,z.rated,z.q,z.dry.q,z.drank.q],[2,885,3,11,4,2]);C.log(s,'2027-01-02').drinks=[];A.equal(C.dayScore(s,'2027-01-02'),null);
+// practice days before the official start
+s=C.empty();s.since='2027-01-01';s.start='2027-01-04';C.addHabit(s,'Stretch','2027-01-01');C.setPlan(s,'2027-01-01',5,'gym');C.log(s,'2027-01-02').dry=true;C.log(s,'2027-01-03').drinks=[{n:2}];C.log(s,'2027-01-04').dry=true;C.log(s,'2027-01-02').health=2;
+A.deepEqual(['01','02','03','04'].map(d=>C.dayScore(s,'2027-01-'+d)&&C.dayScore(s,'2027-01-'+d).pct),[null,null,null,63]);
+{const q=C.drinkStats(s,'2027-01-05'),m=C.month(s,'2027-01','2027-01-05');A.deepEqual([q.dry,q.drank,q.streak,q.total,q.open,m.dry,m.drinks,m.missed,m.rated],[1,0,1,2,0,1,2,0,0]);A.deepEqual(C.slipping(s,'2027-01','2027-01-05').map(x=>x.times),[1]);}
 A.equal(C.gap('2027-03-27','2027-03-29'),2);console.log('core ok');

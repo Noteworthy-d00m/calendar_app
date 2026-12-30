@@ -30,7 +30,7 @@ async function load() {
   if (!r.ok) { S = null; return alertBar('Could not read the data file: ' + await r.text()); }
   S = r.status === 204 ? C.empty() : await r.json();
   S.repeats = S.repeats || []; alertBar('');
-  const before = JSON.stringify(S); S.version = 2; S.log = S.log || {}; S.plan = S.plan || []; if (!S.habits) C.addHabit(S, 'Morning stretching', today); S.since = S.since || today; C.sync(S, today); draw();
+  const before = JSON.stringify(S); S.version = 2; S.log = S.log || {}; S.plan = S.plan || []; if (!S.habits) C.addHabit(S, 'Morning stretching', today); S.since = S.since || today; S.start = S.start || (today < '2027-01-04' ? '2027-01-04' : today); C.sync(S, today); draw();
   if (JSON.stringify(S) !== before) save();
 }
 let saving = false, again = false;
@@ -55,7 +55,7 @@ function toast(msg, back, extra) {
   toastT = setTimeout(() => $('toast').hidden = true, 8000);
 }
 const items = k => [...(S.days[k] || []), ...(k > today ? C.upcoming(S, k) : [])];
-const missedCritical = k => k < today && ((S.days[k] || []).some(t => t.weight === 5 && !t.done) || C.missing(S, k).length > 0);
+const missedCritical = k => k < today && !C.practice(S, k) && ((S.days[k] || []).some(t => t.weight === 5 && !t.done) || C.missing(S, k).length > 0);
 function go(k) { sel = k; resetTrack(); if (mode === 'stats') mode = 'score'; view = k.slice(0, 7); editing = null; draw(); }
 
 function describe(k) {
@@ -76,7 +76,7 @@ function cell(k, big) {
     if (types.length) { cls = ' s'; bg = types.length > 1 ? 'linear-gradient(135deg,var(--gym) 50%,var(--bjj) 50%)' : `var(--${types[0]})`; main = el('span', { className: 'w' }, types.map(t => TY[t]).join(' + ')); icons = types; }
     else if (miss.length) main = el('span', { className: 'pl' }, 'Missed ' + miss.map(t => TY[t]).join(', '));
     else if (!past || k === today) main = el('span', { className: 'pl' }, C.missing(S, k).map(t => TY[t]).join(', '));
-    cold = miss.length > 0;
+    cold = miss.length > 0 && !C.practice(S, k);
   } else if (mode === 'sleep') {
     const q = (C.peek(S, k).sleep || {}).q, m = C.slept(S, k);
     if (q) { cls = ' s' + (q >= 4 ? ' hot' : ''); bg = heat((q - 1) * 25); }
@@ -132,7 +132,7 @@ function drawDay() {
   $('day').textContent = rel + fmt(sel, { weekday: 'long', day: 'numeric', month: 'long' });
   const all = items(sel), s = sel > today ? C.score([...all, ...C.planned(S, sel).map(() => ({ weight: 5 }))]) : C.dayScore(S, sel), sort = l => l.sort((a, b) => b.weight - a.weight || (a.first || '9').localeCompare(b.first || '9'));
   const left = sort(all.filter(t => !t.done)), done = sort(all.filter(t => t.done)), past = sel < today;
-  $('score').replaceChildren(...(!s ? [] : sel > today ? [el('p', {}, `${s.all} points planned`)] : [
+  $('score').replaceChildren(...(C.practice(S, sel) ? [el('p', {}, `Practice day. Scores start on ${fmt(S.start, { weekday: 'long', day: 'numeric', month: 'long' })}.`)] : !s ? [] : sel > today ? [el('p', {}, `${s.all} points planned`)] : [
     el('div', { className: 'bar' }, el('i', { style: `width:${s.pct}%;background:${heat(s.pct)}` })),
     el('p', {}, el('strong', {}, s.pct + '%'), ` ${s.got} of ${s.all} points` + rest(s, past))]));
   drawTrack();
@@ -150,7 +150,7 @@ function rest(s, past) {
 }
 function row(t) {
   if (editing === t.id) return editRow(t);
-  const late = t.first && !t.done ? C.gap(t.first, sel) : 0;
+  const late = t.first && !t.done ? C.gap(t.first < S.start ? S.start : t.first, sel) : 0;
   const bits = [W[t.weight]]; if (t.rep) bits.push('repeats'); if (late > 0) bits.push(late + (late > 1 ? ' days late' : ' day late'));
   const box = el('input', { type: 'checkbox', checked: t.done, disabled: sel > today, 'aria-label': t.title, onchange: () => {
     act(() => C.toggle(S, sel, t, today));
@@ -210,7 +210,16 @@ async function drawData() {
     if (!r.ok) return toast(await r.text());
     editing = null; resetTrack(); await load(); toast('Everything cleared. A backup was saved, so you can restore it here.');
   } }, 'Clear everything');
-  $('data').replaceChildren(el('p', {}, 'Saved in ', el('code', {}, folder)), el('div', { className: 'row' }, el('button', { onclick: () => api('folder', { method: 'POST' }) }, 'Open folder'),
+  let rem = null; try { rem = await (await api('reminder')).json(); } catch { }
+  const setRem = async time => {
+    const r = await api('reminder', { method: 'POST', body: JSON.stringify({ time }) });
+    toast(!r.ok ? 'Windows did not accept the reminder: ' + await r.text() : time ? `Reminder set for ${time} on this PC` : 'Reminder turned off'); drawData();
+  };
+  const at = el('input', { type: 'time', value: rem && rem.time || '21:30', 'aria-label': 'Reminder time', onchange: e => { if (rem && rem.time && e.target.value) setRem(e.target.value); } });
+  const start = !S ? null : el('div', { className: 'set' }, el('label', {}, 'Scores count from ', el('input', { type: 'date', value: S.start, onchange: e => { if (e.target.value) { const b = JSON.stringify(S), v = e.target.value; act(() => { S.start = v; }); toast('Scores now count from ' + fmt(v, { day: 'numeric', month: 'long' }), b); } } })),
+    rem ? el('label', {}, el('input', { type: 'checkbox', checked: !!rem.time, onchange: e => setRem(e.target.checked ? at.value || '21:30' : '') }), 'Remind me in the evening if the day is not filled in, at ', at,
+      rem.time ? el('button', { type: 'button', onclick: async () => { const r = await api('reminder/test', { method: 'POST' }); toast(r.ok ? 'A pop-up should appear in a few seconds' : 'Windows could not run it: ' + await r.text()); } }, 'Test it') : null) : null);
+  $('data').replaceChildren(...(start ? [start] : []), el('p', {}, 'Saved in ', el('code', {}, folder)), el('div', { className: 'row' }, el('button', { onclick: () => api('folder', { method: 'POST' }) }, 'Open folder'),
     ...(l.length ? [pick, btn] : [el('span', {}, 'Backups start on your second day.')]), wipe));
 }
 function drawForm() {
